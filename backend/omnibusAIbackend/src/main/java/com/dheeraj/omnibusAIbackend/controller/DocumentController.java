@@ -33,7 +33,8 @@ public class DocumentController {
 
         Document document;
         if (request.getId() != null) {
-            document = documentRepository.findById(request.getId()).orElseThrow();
+            document = documentRepository.findById(request.getId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
 
             // Security Check to prevent users editing other user's documents
             if (!document.getUser().getId().equals(user.getId())) {

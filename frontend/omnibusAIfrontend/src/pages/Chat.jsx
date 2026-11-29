@@ -311,7 +311,7 @@ export default function Chat() {
 
                 <div className={`px-4 py-3 md:px-5 md:py-3.5 rounded-3xl max-w-[95%] shadow-sm ${isCanvasOpen ? 'md:max-w-[95%]' : 'md:max-w-[85%]'} ${msg.role === 'user' ? 'bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 rounded-tr-sm' : 'bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 w-full min-w-0 rounded-tl-sm'}`}>
                   {msg.role === 'user' ? (
-                    <p className="whitespace-pre-wrap text-sm md:text-base">{msg.content}</p>
+                    <p className="whitespace-pre-wrap text-base md:text-base">{msg.content}</p>
                   ) : msg.content === '' ? (
                     <div className="flex items-center gap-1.5 h-6 px-1">
                       <motion.div animate={{ scale: [1, 1.2, 1], opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1, delay: 0 }} className="w-2 h-2 rounded-full bg-blue-500" />
@@ -341,7 +341,7 @@ export default function Chat() {
               onFocus={() => setIsInputFocused(true)}
               onBlur={() => setIsInputFocused(false)}
               placeholder={`Message ${selectedModel.name}...`}
-              className="w-full pr-14 py-6 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-sm text-base relative z-10 focus-visible:ring-0"
+              className="w-full pr-14 py-6 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-sm !text-base relative z-10 focus-visible:ring-0"
               disabled={isLoading}
             />
 

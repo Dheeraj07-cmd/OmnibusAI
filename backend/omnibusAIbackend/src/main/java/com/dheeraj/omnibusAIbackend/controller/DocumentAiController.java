@@ -2,6 +2,8 @@ package com.dheeraj.omnibusAIbackend.controller;
 
 import com.dheeraj.omnibusAIbackend.entity.User;
 import com.dheeraj.omnibusAIbackend.service.AnalyticsService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,10 +25,13 @@ public class DocumentAiController {
         this.analyticsService = analyticsService;
     }
 
-    public record AiAssistRequest(String content, String instruction) {}
+    public record AiAssistRequest(
+            String content,
+            @NotBlank(message = "Instruction is required") String instruction
+    ) {}
 
     @PostMapping(value = "/assist", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<String> streamAssistText(@RequestBody AiAssistRequest request, @AuthenticationPrincipal User user) {
+    public Flux<String> streamAssistText(@Valid @RequestBody AiAssistRequest request, @AuthenticationPrincipal User user) {
         String promptText = String.format(
                 "Context Text:\n\"\"\"\n%s\n\"\"\"\n\nInstruction: %s",
                 request.content(),

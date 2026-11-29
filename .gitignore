@@ -1,22 +1,48 @@
-# IntelliJ IDEA
+#IntelliJ IDEA & JetBrains
 .idea/
 *.iml
+*.iws
+*.ipr
+out/
 
-# Java / Maven
+#VS Code & Eclipse
+.vscode/
+.classpath
+.project
+.settings/
+
+#Java / Maven
 target/
+*.jar
+*.war
+.ear
+.class
+hs_err_pid
+replay_pid
+dependency-reduced-pom.xml
 
-# Environment variables
+#Environment variables
 .env
 .env.*
+!.env.example
 
-# Node.js / React
+#Node.js / React / Vite
 node_modules/
 dist/
+dist-ssr/
 build/
+.vite/
+coverage/
+*.local
 
-# Logs
-*.log
+#Logs
+.log
+npm-debug.log
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# OS files
+#OS files
 .DS_Store
 Thumbs.db
+Desktop.ini

@@ -26,7 +26,7 @@ public class AnalyticsController {
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> getLiveAnalytics(@AuthenticationPrincipal User user) {
-        LocalDateTime sevenDaysAgo = LocalDateTime.now().minusDays(7);
+        LocalDateTime sevenDaysAgo = LocalDate.now().minusDays(6).atStartOfDay();
 
         List<Analytics> recentLogs = analyticsRepository.findByUserIdAndCreatedAtAfter(user.getId(), sevenDaysAgo);
         List<Analytics> top10Logs = analyticsRepository.findTop10ByUserIdOrderByCreatedAtDesc(user.getId());

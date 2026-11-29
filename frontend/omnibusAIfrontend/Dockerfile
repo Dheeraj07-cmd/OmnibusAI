@@ -10,9 +10,6 @@ COPY . .
 
 # Catch the build args from docker-compose
 ARG VITE_API_URL
-
-
-# Convert them to ENV vars so Vite can bake them into the code 
 ENV VITE_API_URL=$VITE_API_URL
 
 

@@ -1,17 +1,35 @@
-# Prevent local node_modules from overriding Docker's Linux installation
-node_modules/
-
-# Prevent copying previous local builds
-dist/
-dist-ssr/
-
-# Git history
-.git/
+#Git & Version Control
+.git
 .gitignore
 
-# Secrets 
+#Dependencies & Build outputs
+node_modules/
+dist/
+dist-ssr/
+build/
+.vite/
+coverage/
+
+#IDE & Editor files
+.idea/
+.vscode/
+*.iml
+
+#Secrets & local env files
 .env
 .env.*
 
-# Don't copy Docker configs into the container
+#Docker & Documentation
 Dockerfile
+.dockerignore
+docker-compose*.yml
+README.md
+*.md
+
+#Logs & OS files
+.log
+npm-debug.log
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,41 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:omnibus_test_db;MODE=MySQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  ai:
+    openai:
+      base-url: http://localhost:9999/mock-openai
+      api-key: test-openai-key
+      chat:
+        options:
+          model: gpt-4o-mini
+
+gemini:
+  native:
+    api-key: test-gemini-key
+    base-url: http://localhost:9999/mock-gemini
+    embedding-model: text-embedding-004
+
+application:
+  security:
+    jwt:
+      secret-key: dGhpc2lzYXRlc3RzZWNyZXRrZXlmb3JvbW5pYnVzYWliYWNrZW5kMTIzNDU2
+      expiration: 86400000
+
+brevo:
+  api:
+    key: test-brevo-key
+  sender:
+    email: test@omnibusai.local
+
+cloudinary:
+  cloud-name: test-cloud
+  api-key: test-key
+  api-secret: test-secret

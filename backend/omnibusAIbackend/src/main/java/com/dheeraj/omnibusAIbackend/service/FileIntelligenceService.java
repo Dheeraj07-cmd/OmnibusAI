@@ -2,6 +2,7 @@ package com.dheeraj.omnibusAIbackend.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
@@ -17,14 +18,20 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.ArrayList;
+import java.time.Duration;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class FileIntelligenceService {
+
+    private static final int MAX_CHUNKS_PER_USER = 500;
 
     private final ChatClient chatClient;
     private final String apiKey;
@@ -32,15 +39,20 @@ public class FileIntelligenceService {
     private final String embeddingModel;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
-    // In memory Vector Database for RAG
-    private final List<DocumentChunk> documentStore = new ArrayList<>();
+    // Thread-safe, strictly user-isolated in-memory Vector Store for RAG
+    private final Map<Long, CopyOnWriteArrayList<DocumentChunk>> userDocumentStores = new ConcurrentHashMap<>();
 
     public record DocumentChunk(String text, float[] embedding) {}
 
-    public FileIntelligenceService(ChatClient.Builder chatClientBuilder, @Value("${gemini.native.api-key}") String apiKey,
-            @Value("${gemini.native.base-url}") String baseUrl, @Value("${gemini.native.embedding-model}") String embeddingModel) {
+    public FileIntelligenceService(
+            ChatClient.Builder chatClientBuilder,
+            @Value("${gemini.native.api-key}") String apiKey,
+            @Value("${gemini.native.base-url}") String baseUrl,
+            @Value("${gemini.native.embedding-model}") String embeddingModel) {
 
         this.chatClient = chatClientBuilder.build();
         this.apiKey = apiKey;
@@ -48,47 +60,52 @@ public class FileIntelligenceService {
         this.embeddingModel = embeddingModel;
     }
 
-    public void processAndStoreFile(MultipartFile file) throws Exception {
+    public void processAndStoreFile(Long userId, MultipartFile file) throws Exception {
         Resource resource = new ByteArrayResource(file.getBytes()) {
             @Override
             public String getFilename() { return file.getOriginalFilename(); }
         };
 
-        // Extract raw text using Apache Tika
         TikaDocumentReader documentReader = new TikaDocumentReader(resource);
         List<Document> documents = documentReader.get();
 
-        // Split text into chunks
         TokenTextSplitter splitter = new TokenTextSplitter();
         List<Document> splitDocs = splitter.apply(documents);
 
-        // Generate Gemini Embeddings using REST API
+        CopyOnWriteArrayList<DocumentChunk> userStore =
+                userDocumentStores.computeIfAbsent(userId, id -> new CopyOnWriteArrayList<>());
+
         for (Document doc : splitDocs) {
             String text = doc.getText();
             if (text != null && !text.trim().isEmpty()) {
                 float[] vector = generateGeminiEmbedding(text);
                 if (vector != null) {
-                    documentStore.add(new DocumentChunk(text, vector));
+                    if (userStore.size() >= MAX_CHUNKS_PER_USER) {
+                        userStore.remove(0); // Evict oldest chunk to cap RAM usage
+                    }
+                    userStore.add(new DocumentChunk(text, vector));
                 }
             }
         }
     }
 
+    public void deleteUserDocuments(Long userId) {
+        userDocumentStores.remove(userId);
+    }
+
     private float[] generateGeminiEmbedding(String text) throws Exception {
-        // Prepare URL
         String url = baseUrl + "/" + embeddingModel + ":embedContent";
 
         Map<String, Object> contentMap = new HashMap<>();
         contentMap.put("parts", List.of(Map.of("text", text)));
 
         Map<String, Object> requestBody = new HashMap<>();
-        // Model Injection
         requestBody.put("model", embeddingModel);
         requestBody.put("content", contentMap);
 
-        //  Auth Header
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(15))
                 .header("Content-Type", "application/json")
                 .header("x-goog-api-key", apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(requestBody)))
@@ -110,7 +127,6 @@ public class FileIntelligenceService {
         }
     }
 
-    // Check Question's number closely match Document's number ( both are divided in terms of numbers using {embeddingModel})
     private double cosineSimilarity(float[] vectorA, float[] vectorB) {
         double dotProduct = 0.0;
         double normA = 0.0;
@@ -125,23 +141,28 @@ public class FileIntelligenceService {
         return (normA == 0 || normB == 0) ? 0 : dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
     }
 
-    public String searchContext(String query) {
+    public String searchContext(Long userId, String query) {
+        List<DocumentChunk> userStore = userDocumentStores.getOrDefault(userId, new CopyOnWriteArrayList<>());
+        if (userStore.isEmpty()) {
+            return "";
+        }
+
         try {
             float[] queryVector = generateGeminiEmbedding(query);
 
-            return documentStore.stream()
+            return userStore.stream()
                     .sorted((a, b) -> Double.compare(cosineSimilarity(queryVector, b.embedding()), cosineSimilarity(queryVector, a.embedding())))
                     .limit(3)
                     .map(DocumentChunk::text)
                     .collect(Collectors.joining("\n\n---\n\n"));
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Failed to generate query embedding for user {}", userId, e);
             return "";
         }
     }
 
-    public Flux<String> askQuestionStream(String question) {
-        String context = searchContext(question);
+    public Flux<String> askQuestionStream(Long userId, String question) {
+        String context = searchContext(userId, question);
 
         String systemPrompt = "You are an intelligent document analyst. Answer the user's question using ONLY the provided CONTEXT. If the answer is not in the context, say 'I cannot find the answer in the uploaded documents.'\n\nCONTEXT:\n" + context;
 

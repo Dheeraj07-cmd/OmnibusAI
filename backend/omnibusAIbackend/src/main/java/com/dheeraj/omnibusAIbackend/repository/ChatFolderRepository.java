@@ -8,4 +8,5 @@ import java.util.List;
 @Transactional
 public interface ChatFolderRepository extends JpaRepository<ChatFolder, Long> {
     List<ChatFolder> findByUserIdOrderByNameAsc(Long userId);
+    void deleteByUserId(Long userId);
 }

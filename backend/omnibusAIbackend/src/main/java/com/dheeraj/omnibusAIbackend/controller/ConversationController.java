@@ -14,6 +14,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -75,7 +76,7 @@ public class ConversationController {
         }
 
         // Update "updatedAt" timestamp so it become first on sidebar
-        conv.setUpdatedAt(null);
+        conv.setUpdatedAt(LocalDateTime.now());
         conversationRepository.save(conv);
 
         ChatMessage message = ChatMessage.builder()

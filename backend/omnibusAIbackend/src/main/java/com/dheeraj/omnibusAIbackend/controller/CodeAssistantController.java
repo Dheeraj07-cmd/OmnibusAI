@@ -2,6 +2,8 @@ package com.dheeraj.omnibusAIbackend.controller;
 
 import com.dheeraj.omnibusAIbackend.entity.User;
 import com.dheeraj.omnibusAIbackend.service.AnalyticsService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -29,10 +31,14 @@ public class CodeAssistantController {
         this.defaultModel = defaultModel;
     }
 
-    public record CodeRequest(String code, String language, String instruction) {}
+    public record CodeRequest(
+            String code,
+            @NotBlank(message = "Language is required") String language,
+            @NotBlank(message = "Instruction is required") String instruction
+    ) {}
 
     @PostMapping("/assist")
-    public ResponseEntity<Map<String, String>> analyzeCode(@RequestBody CodeRequest request, @AuthenticationPrincipal User user) {
+    public ResponseEntity<Map<String, String>> analyzeCode(@Valid @RequestBody CodeRequest request, @AuthenticationPrincipal User user) {
 
         String promptText = String.format(
                 "Language: %s\n\nCurrent Code Context:\n\"\"\"\n%s\n\"\"\"\n\nUser Instruction: %s",
