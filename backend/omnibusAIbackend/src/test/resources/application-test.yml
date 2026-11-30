@@ -39,3 +39,9 @@ cloudinary:
   cloud-name: test-cloud
   api-key: test-key
   api-secret: test-secret
+
+app:
+  rate-limit:
+    ai-requests-per-minute: 20
+    file-uploads-per-hour: 5
+    auth-requests-per-minute: 20
