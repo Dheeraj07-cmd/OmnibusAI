@@ -16,6 +16,8 @@ import PromptLibrary from './pages/PromptLibrary';
 import ReleaseNotes from './pages/legal/ReleaseNotes';
 import PrivacyPolicy from './pages/legal/PrivacyPolicy';
 import TermsOfService from './pages/legal/TermsOfService';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 
 // Protects internal routes from logged-out users
 const ProtectedRoute = ({ children }) => {
@@ -51,6 +53,8 @@ function App() {
         {/* Public Auth Routes */}
         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
         <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
+        <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
         {/* Protected Dashboard Routes */}
         <Route path="/dashboard" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
@@ -65,7 +69,7 @@ function App() {
           <Route path="code" element={<CodeWorkspace />} />
           <Route path="analytics" element={<Analytics />} />
         </Route>
-        
+
         <Route path="/releases" element={<ReleaseNotes />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/terms" element={<TermsOfService />} />

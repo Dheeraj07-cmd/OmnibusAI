@@ -20,6 +20,17 @@ spring:
       chat:
         options:
           model: ${OPENAI_MODEL}
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
 gemini:
   native:
     api-key: ${GEMINI_API_KEY}
@@ -37,9 +48,9 @@ application:
 
 brevo:
   api:
-    key: ${BREVO_API_KEY}
+    key: ${BREVO_API_KEY:}
   sender:
-    email: ${BREVO_SENDER_EMAIL}
+    email: ${BREVO_SENDER_EMAIL:}
 
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME}
@@ -54,3 +65,9 @@ management:
   endpoint:
     health:
       show-details: always
+
+google:
+  client-id: ${GOOGLE_CLIENT_ID:}
+
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}

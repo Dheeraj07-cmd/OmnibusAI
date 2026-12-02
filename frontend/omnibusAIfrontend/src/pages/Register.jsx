@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import useAuthStore from '../store/authStore';
+import GoogleAuthButton from '../components/GoogleAuthButton';
 
 export default function Register() {
   const [name, setName] = useState('');
@@ -33,6 +35,31 @@ export default function Register() {
       navigate('/login');
     } catch (err) {
       setError('Registration failed. Email might already be in use.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const setAuth = useAuthStore((state) => state.login);
+
+  const handleGoogle = async (credential) => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const res = await api.post('/auth/google', { credential });
+      if (res.data.requires2FA) {
+        navigate('/login'); // existing account with 2FA: finish on the login page
+        return;
+      }
+      setAuth(res.data.token, {
+        email: res.data.email,
+        name: res.data.name,
+        profilePicture: res.data.profilePicture,
+        isTwoFactorEnabled: res.data.isTwoFactorEnabled
+      });
+      navigate('/dashboard');
+    } catch {
+      setError('Google sign-up failed. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -148,6 +175,7 @@ export default function Register() {
               <motion.div variants={itemVariants} className="text-center mt-6">
                 <span className="text-sm text-neutral-500 font-medium">Already have an account? </span>
                 <Link to="/login" className="text-sm font-bold text-purple-600 hover:text-purple-500 transition-colors">Sign in</Link>
+                <GoogleAuthButton text="signup_with" onCredential={handleGoogle} onError={() => setError('Google sign-up failed.')} />
               </motion.div>
             </motion.form>
           </CardContent>

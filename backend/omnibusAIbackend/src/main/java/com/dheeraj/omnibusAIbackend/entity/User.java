@@ -47,6 +47,9 @@ public class User implements UserDetails {
     @Builder.Default
     private boolean isTwoFactorEnabled = false;
 
+    @Column(name = "auth_provider")
+    private String authProvider;
+
     public enum Role { USER, ADMIN }
 
     @Override

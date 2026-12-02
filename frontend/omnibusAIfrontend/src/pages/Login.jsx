@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import GoogleAuthButton from '../components/GoogleAuthButton';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -68,6 +69,30 @@ export default function Login() {
     }
   };
 
+  const handleGoogle = async (credential) => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const res = await api.post('/auth/google', { credential });
+      if (res.data.requires2FA) {
+        setEmail(res.data.email); // the 2FA step reads this state
+        setNeeds2FA(true);
+        setIsLoading(false);
+        return;
+      }
+      setAuth(res.data.token, {
+        email: res.data.email,
+        name: res.data.name,
+        profilePicture: res.data.profilePicture,
+        isTwoFactorEnabled: res.data.isTwoFactorEnabled
+      });
+      navigate('/dashboard');
+    } catch {
+      setError('Google sign-in failed. Please try again.');
+      setIsLoading(false);
+    }
+  };
+
   const containerVariants = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.1 } } };
   const itemVariants = { hidden: { opacity: 0, y: 15 }, show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } } };
 
@@ -115,6 +140,9 @@ export default function Login() {
                         <Lock className={`absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors ${focusedField === 'password' ? 'text-blue-500' : 'text-neutral-400'}`} size={18} />
                         <Input id="password" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} onFocus={() => setFocusedField('password')} onBlur={() => setFocusedField(null)} required className="pl-11 h-12 text-sm rounded-2xl bg-white dark:bg-neutral-950 border-neutral-200 dark:border-neutral-800 focus-visible:ring-blue-500 shadow-sm transition-all" />
                       </div>
+                      <div className="flex justify-end">
+                        <Link to="/forgot-password" className="text-xs font-bold text-blue-600 hover:text-blue-500 transition-colors">Forgot password?</Link>
+                      </div>
                     </div>
 
                     {error && <p className="text-xs text-red-500 font-medium text-center bg-red-50 dark:bg-red-900/20 py-2 rounded-lg">{error}</p>}
@@ -125,6 +153,9 @@ export default function Login() {
                       </Button>
                     </div>
                   </form>
+                  <div className="mt-6">
+                    <GoogleAuthButton onCredential={handleGoogle} onError={() => setError('Google sign-in failed.')} />
+                  </div>
                 </CardContent>
               </motion.div>
             ) : (
