@@ -1,7 +1,11 @@
 package com.dheeraj.omnibusAIbackend.controller;
 
 import com.dheeraj.omnibusAIbackend.entity.User;
+import com.dheeraj.omnibusAIbackend.service.AiResilienceService;
 import com.dheeraj.omnibusAIbackend.service.AnalyticsService;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.RetryConfig;
+import io.github.resilience4j.retry.RetryRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,7 +42,12 @@ class DocumentAiControllerTest {
         when(chatClientBuilder.defaultSystem(anyString())).thenReturn(chatClientBuilder);
         when(chatClientBuilder.build()).thenReturn(chatClient);
 
-        documentAiController = new DocumentAiController(chatClientBuilder, analyticsService);
+        AiResilienceService aiResilienceService = new AiResilienceService(
+                CircuitBreakerRegistry.ofDefaults(),
+                RetryRegistry.of(RetryConfig.custom().maxAttempts(1).build()),
+                45L
+        );
+        documentAiController = new DocumentAiController(chatClientBuilder, aiResilienceService, analyticsService);
         user = User.builder().id(1L).email("dheeraj@omnibusai.com").build();
     }
 

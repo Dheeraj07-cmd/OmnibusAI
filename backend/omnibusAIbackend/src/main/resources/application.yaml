@@ -15,6 +15,7 @@ spring:
       hibernate:
         format_sql: ${JPA_SHOW_SQL:false}
 
+
   servlet:
     multipart:
       enabled: true
@@ -54,16 +55,46 @@ cloudinary:
   api-key: ${CLOUDINARY_API_KEY}
   api-secret: ${CLOUDINARY_API_SECRET}
 
+resilience4j:
+  circuitbreaker:
+    instances:
+      aiProvider:
+        registerHealthIndicator: true
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+  retry:
+    instances:
+      aiProvider:
+        maxAttempts: 3
+        waitDuration: 500ms
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+        retryExceptions:
+          - com.dheeraj.omnibusAIbackend.exception.TransientAiException
+          - org.springframework.web.client.ResourceAccessException
+          - java.io.IOException
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{requestId:-system}] %logger{36} - %msg%n"
+
 management:
   endpoints:
     web:
       exposure:
-        include: health
-  endpoint:
-    health:
-      show-details: always
+        include: health,metrics
+  health:
+    circuitbreakers:
+      enabled: true
 
 app:
+  ai:
+    stream-timeout-seconds: ${AI_STREAM_TIMEOUT_SECONDS:45}
   rate-limit:
     ai-requests-per-minute: ${RATE_LIMIT_AI_PER_MIN:20}
     file-uploads-per-hour: ${RATE_LIMIT_UPLOADS_PER_HOUR:5}

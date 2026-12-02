@@ -1,5 +1,6 @@
 package com.dheeraj.omnibusAIbackend.service;
 
+import com.dheeraj.omnibusAIbackend.exception.TransientAiException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import reactor.core.publisher.Flux;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -37,6 +39,7 @@ public class FileIntelligenceService {
     private final String apiKey;
     private final String baseUrl;
     private final String embeddingModel;
+    private final AiResilienceService aiResilienceService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -50,11 +53,13 @@ public class FileIntelligenceService {
 
     public FileIntelligenceService(
             ChatClient.Builder chatClientBuilder,
+            AiResilienceService aiResilienceService,
             @Value("${gemini.native.api-key}") String apiKey,
             @Value("${gemini.native.base-url}") String baseUrl,
             @Value("${gemini.native.embedding-model}") String embeddingModel) {
 
         this.chatClient = chatClientBuilder.build();
+        this.aiResilienceService = aiResilienceService;
         this.apiKey = apiKey;
         this.baseUrl = baseUrl;
         this.embeddingModel = embeddingModel;
@@ -93,38 +98,54 @@ public class FileIntelligenceService {
         userDocumentStores.remove(userId);
     }
 
-    private float[] generateGeminiEmbedding(String text) throws Exception {
-        String url = baseUrl + "/" + embeddingModel + ":embedContent";
+    private float[] generateGeminiEmbedding(String text) {
+        return aiResilienceService.executeAiCall(() -> {
+            try {
+                String url = baseUrl + "/" + embeddingModel + ":embedContent";
 
-        Map<String, Object> contentMap = new HashMap<>();
-        contentMap.put("parts", List.of(Map.of("text", text)));
+                Map<String, Object> contentMap = new HashMap<>();
+                contentMap.put("parts", List.of(Map.of("text", text)));
 
-        Map<String, Object> requestBody = new HashMap<>();
-        requestBody.put("model", embeddingModel);
-        requestBody.put("content", contentMap);
+                Map<String, Object> requestBody = new HashMap<>();
+                requestBody.put("model", embeddingModel);
+                requestBody.put("content", contentMap);
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .timeout(Duration.ofSeconds(15))
-                .header("Content-Type", "application/json")
-                .header("x-goog-api-key", apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(requestBody)))
-                .build();
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .timeout(Duration.ofSeconds(15))
+                        .header("Content-Type", "application/json")
+                        .header("x-goog-api-key", apiKey)
+                        .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(requestBody)))
+                        .build();
 
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                int status = response.statusCode();
 
-        if (response.statusCode() == 200) {
-            JsonNode rootNode = objectMapper.readTree(response.body());
-            JsonNode valuesNode = rootNode.path("embedding").path("values");
+                if (status == 200) {
+                    JsonNode rootNode = objectMapper.readTree(response.body());
+                    JsonNode valuesNode = rootNode.path("embedding").path("values");
 
-            float[] vector = new float[valuesNode.size()];
-            for (int i = 0; i < valuesNode.size(); i++) {
-                vector[i] = (float) valuesNode.get(i).asDouble();
+                    float[] vector = new float[valuesNode.size()];
+                    for (int i = 0; i < valuesNode.size(); i++) {
+                        vector[i] = (float) valuesNode.get(i).asDouble();
+                    }
+                    return vector;
+                } else if (status == 429 || status >= 500) {
+                    throw new TransientAiException("Gemini transient error (" + status + "): " + response.body());
+                } else {
+                    throw new RuntimeException("Gemini Embedding Error (" + status + "): " + response.body());
+                }
+            } catch (IOException e) {
+                throw new TransientAiException("Gemini network error: " + e.getMessage(), e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new TransientAiException("Gemini request interrupted", e);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new RuntimeException("Gemini embedding serialization error: " + e.getMessage(), e);
             }
-            return vector;
-        } else {
-            throw new RuntimeException("Gemini Embedding Error (" + response.statusCode() + "): " + response.body());
-        }
+        });
     }
 
     private double cosineSimilarity(float[] vectorA, float[] vectorB) {
@@ -166,7 +187,7 @@ public class FileIntelligenceService {
 
         String systemPrompt = "You are an intelligent document analyst. Answer the user's question using ONLY the provided CONTEXT. If the answer is not in the context, say 'I cannot find the answer in the uploaded documents.'\n\nCONTEXT:\n" + context;
 
-        return chatClient.prompt()
+        Flux<String> stream = chatClient.prompt()
                 .system(systemPrompt)
                 .user(question)
                 .stream()
@@ -177,5 +198,8 @@ public class FileIntelligenceService {
                     }
                     return "";
                 });
+
+        return aiResilienceService.wrapStream(stream,
+                "The AI document assistant is temporarily unavailable. Please try again shortly.");
     }
 }

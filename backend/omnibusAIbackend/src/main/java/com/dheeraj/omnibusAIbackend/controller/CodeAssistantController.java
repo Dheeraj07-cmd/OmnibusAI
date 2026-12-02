@@ -1,6 +1,7 @@
 package com.dheeraj.omnibusAIbackend.controller;
 
 import com.dheeraj.omnibusAIbackend.entity.User;
+import com.dheeraj.omnibusAIbackend.service.AiResilienceService;
 import com.dheeraj.omnibusAIbackend.service.AnalyticsService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -21,12 +22,14 @@ public class CodeAssistantController {
     private final ChatClient chatClient;
     private final AnalyticsService analyticsService;
     private final String defaultModel;
+    private final AiResilienceService aiResilienceService;
 
-    public CodeAssistantController(ChatClient.Builder chatClientBuilder, AnalyticsService analyticsService, @Value("${spring.ai.openai.chat.options.model}") String defaultModel) {
+    public CodeAssistantController(ChatClient.Builder chatClientBuilder,AiResilienceService aiResilienceService, AnalyticsService analyticsService, @Value("${spring.ai.openai.chat.options.model}") String defaultModel) {
 
         this.chatClient = chatClientBuilder
                 .defaultSystem("You are an elite, senior software engineer and AI coding assistant. Analyze the provided code, execute the user's instruction, and return highly optimized, production-ready code. RETURN ONLY RAW CODE. Do NOT wrap the code in markdown blocks (like ```python). Do NOT include any conversational greetings or explanations outside of actual code comments.")
                 .build();
+        this.aiResilienceService = aiResilienceService;
         this.analyticsService = analyticsService;
         this.defaultModel = defaultModel;
     }
@@ -47,12 +50,13 @@ public class CodeAssistantController {
                 request.instruction()
         );
 
-        // Fetch chat response object so we count tokens
-        ChatResponse response = chatClient.prompt()
-                .user(promptText)
-                .options(OpenAiChatOptions.builder().model(defaultModel).build())
-                .call()
-                .chatResponse();
+        ChatResponse response = aiResilienceService.executeAiCall(() ->
+                chatClient.prompt()
+                        .user(promptText)
+                        .options(OpenAiChatOptions.builder().model(defaultModel).build())
+                        .call()
+                        .chatResponse()
+        );
 
         String responseText = response.getResult().getOutput().getText();
 

@@ -1,6 +1,7 @@
 package com.dheeraj.omnibusAIbackend.controller;
 
 import com.dheeraj.omnibusAIbackend.entity.User;
+import com.dheeraj.omnibusAIbackend.service.AiResilienceService;
 import com.dheeraj.omnibusAIbackend.service.AnalyticsService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -16,12 +17,14 @@ public class DocumentAiController {
 
     private final ChatClient chatClient;
     private final AnalyticsService analyticsService;
+    private final AiResilienceService aiResilienceService;
 
-    public DocumentAiController(ChatClient.Builder chatClientBuilder, AnalyticsService analyticsService) {
+    public DocumentAiController(ChatClient.Builder chatClientBuilder,AiResilienceService aiResilienceService, AnalyticsService analyticsService) {
         // Tell AI to use Markdown only
         this.chatClient = chatClientBuilder
                 .defaultSystem("You are an expert co-writer integrated inside a Markdown text editor. Your job is to modify, expand, or write new text based strictly on the user's instructions. Return your response in clean Markdown format. Do not use conversational filler like 'Here is your text'.")
                 .build();
+        this.aiResilienceService = aiResilienceService;
         this.analyticsService = analyticsService;
     }
 
@@ -40,7 +43,7 @@ public class DocumentAiController {
 
         StringBuilder fullResponse = new StringBuilder();
 
-        return chatClient.prompt()
+        Flux<String> stream = chatClient.prompt()
                 .user(promptText)
                 .stream()
                 .chatResponse()
@@ -61,5 +64,9 @@ public class DocumentAiController {
                     }
                     return "";
                 });
+        return aiResilienceService.wrapStream(
+                stream,
+                "AI document assist is temporarily unavailable. Please retry shortly."
+        );
     }
 }

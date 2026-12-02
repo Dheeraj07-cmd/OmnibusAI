@@ -1,5 +1,8 @@
 package com.dheeraj.omnibusAIbackend.service;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.RetryConfig;
+import io.github.resilience4j.retry.RetryRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,8 +46,13 @@ class FileIntelligenceServiceTest {
     void setUp() {
         when(chatClientBuilder.build()).thenReturn(chatClient);
 
+        AiResilienceService aiResilienceService = new AiResilienceService(
+                CircuitBreakerRegistry.ofDefaults(),
+                RetryRegistry.of(RetryConfig.custom().maxAttempts(1).build()),
+                45L
+        );
         fileIntelligenceService = new FileIntelligenceService(
-                chatClientBuilder,
+                chatClientBuilder, aiResilienceService,
                 "test-gemini-key",
                 "https://generativelanguage.googleapis.com/v1beta",
                 "models/text-embedding-004"

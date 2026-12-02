@@ -4,10 +4,12 @@ import com.dheeraj.omnibusAIbackend.entity.Analytics;
 import com.dheeraj.omnibusAIbackend.entity.User;
 import com.dheeraj.omnibusAIbackend.repository.AnalyticsRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class AnalyticsService {
 
@@ -16,7 +18,7 @@ public class AnalyticsService {
     @Transactional
     public void logActivity(User user, String action, String module, String status, int estimatedTokens) {
         try{
-            Analytics log = Analytics.builder()
+            Analytics log1 = Analytics.builder()
                 .user(user)
                 .action(action)
                 .module(module)
@@ -24,10 +26,10 @@ public class AnalyticsService {
                 .tokensUsed(estimatedTokens)
                 .build();
 
-            analyticsRepository.save(log);
-            System.out.println("ACTIVITY SAVED -> Module: " + module + " | Action: " + action + " | Real Tokens: " + estimatedTokens);
+            analyticsRepository.save(log1);
+            log.info("Activity saved | module={} | action={} | tokens={}", module, action, estimatedTokens);
         } catch (Exception e) {
-            System.out.println("FAILED TO SAVE ACTIVITY: " + e.getMessage());
+            log.error("Failed to save analytics activity: {}", e.getMessage());
         }
     }
 }

@@ -40,7 +40,23 @@ cloudinary:
   api-key: test-key
   api-secret: test-secret
 
+resilience4j:
+  circuitbreaker:
+    instances:
+      aiProvider:
+        slidingWindowSize: 5
+        minimumNumberOfCalls: 3
+        failureRateThreshold: 50
+        waitDurationInOpenState: 5s
+  retry:
+    instances:
+      aiProvider:
+        maxAttempts: 3
+        waitDuration: 10ms
+
 app:
+  ai:
+    stream-timeout-seconds: 10
   rate-limit:
     ai-requests-per-minute: 20
     file-uploads-per-hour: 5

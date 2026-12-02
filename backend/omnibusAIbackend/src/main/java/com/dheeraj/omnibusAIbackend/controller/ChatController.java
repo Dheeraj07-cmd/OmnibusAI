@@ -1,6 +1,7 @@
 package com.dheeraj.omnibusAIbackend.controller;
 
 import com.dheeraj.omnibusAIbackend.entity.User;
+import com.dheeraj.omnibusAIbackend.service.AiResilienceService;
 import com.dheeraj.omnibusAIbackend.service.AnalyticsService;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -17,12 +18,14 @@ public class ChatController {
     private final ChatClient chatClient;
     private final AnalyticsService analyticsService;
     private final String defaultModel;
+    private final AiResilienceService aiResilienceService;
 
-    public ChatController(ChatClient.Builder chatClientBuilder, AnalyticsService analyticsService, @Value("${spring.ai.openai.chat.options.model}") String defaultModel) {
+    public ChatController(ChatClient.Builder chatClientBuilder,AiResilienceService aiResilienceService, AnalyticsService analyticsService, @Value("${spring.ai.openai.chat.options.model}") String defaultModel) {
 
         this.chatClient = chatClientBuilder
                 .defaultSystem("You are OmnibusAI, a premium, highly intelligent enterprise AI assistant. Format all code with markdown and be concise but highly helpful.")
                 .build();
+        this.aiResilienceService = aiResilienceService;
         this.analyticsService = analyticsService;
         this.defaultModel = defaultModel;
     }
@@ -33,7 +36,7 @@ public class ChatController {
         String finalModel = (model != null && !model.isEmpty()) ? model : defaultModel;
         StringBuilder fullResponse = new StringBuilder();
 
-        return chatClient.prompt()
+        Flux<String> stream = chatClient.prompt()
                 .user(message)
                 .options(OpenAiChatOptions.builder().model(finalModel).build())
                 .stream()
@@ -50,7 +53,7 @@ public class ChatController {
                     int responseTokens = (int) (fullResponse.toString().split("\\s+").length * 1.5);
                     int totalTokens = promptTokens + responseTokens;
 
-                    // Log activity perfectly
+
                     analyticsService.logActivity(user, "Chat (" + finalModel + ")", "Chat", "Success", totalTokens);
                 })
                 .map(response -> {
@@ -60,5 +63,8 @@ public class ChatController {
                     }
                     return "";
                 });
+
+        return aiResilienceService.wrapStream(stream,
+                "AI chat is temporarily unavailable. Please retry in a few seconds.");
     }
 }

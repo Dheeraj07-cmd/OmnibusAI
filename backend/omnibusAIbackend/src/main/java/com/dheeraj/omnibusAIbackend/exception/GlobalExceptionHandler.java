@@ -1,5 +1,6 @@
 package com.dheeraj.omnibusAIbackend.exception;
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -59,5 +60,12 @@ public class GlobalExceptionHandler {
         log.error("Unhandled server exception", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Map.of("error", "An unexpected internal error occurred"));
+    }
+
+    @ExceptionHandler({CallNotPermittedException.class, TransientAiException.class})
+    public ResponseEntity<Map<String, String>> handleAiServiceUnavailable(RuntimeException ex) {
+        log.warn("AI provider temporarily unavailable: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("error", "AI provider is temporarily unavailable. Please retry in a few moments."));
     }
 }
