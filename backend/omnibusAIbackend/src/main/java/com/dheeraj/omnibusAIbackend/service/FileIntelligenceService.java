@@ -21,7 +21,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,9 +66,13 @@ public class FileIntelligenceService {
     }
 
     public void processAndStoreFile(Long userId, MultipartFile file) throws Exception {
-        Resource resource = new ByteArrayResource(file.getBytes()) {
+        processAndStoreFile(userId, file.getBytes(), file.getOriginalFilename());
+    }
+
+    public void processAndStoreFile(Long userId, byte[] fileBytes, String originalFilename) throws Exception {
+        Resource resource = new ByteArrayResource(fileBytes) {
             @Override
-            public String getFilename() { return file.getOriginalFilename(); }
+            public String getFilename() { return originalFilename; }
         };
 
         TikaDocumentReader documentReader = new TikaDocumentReader(resource);
@@ -77,18 +81,25 @@ public class FileIntelligenceService {
         TokenTextSplitter splitter = new TokenTextSplitter();
         List<Document> splitDocs = splitter.apply(documents);
 
-        CopyOnWriteArrayList<DocumentChunk> userStore =
-                userDocumentStores.computeIfAbsent(userId, id -> new CopyOnWriteArrayList<>());
 
+        List<DocumentChunk> newChunks = new ArrayList<>();
         for (Document doc : splitDocs) {
             String text = doc.getText();
             if (text != null && !text.trim().isEmpty()) {
                 float[] vector = generateGeminiEmbedding(text);
                 if (vector != null) {
-                    if (userStore.size() >= MAX_CHUNKS_PER_USER) {
-                        userStore.remove(0); // Evict oldest chunk to cap RAM usage
-                    }
-                    userStore.add(new DocumentChunk(text, vector));
+                    newChunks.add(new DocumentChunk(text, vector));
+                }
+            }
+        }
+
+        if (!newChunks.isEmpty()) {
+            CopyOnWriteArrayList<DocumentChunk> userStore =
+                    userDocumentStores.computeIfAbsent(userId, id -> new CopyOnWriteArrayList<>());
+            synchronized (userStore) {
+                userStore.addAll(newChunks);
+                while (userStore.size() > MAX_CHUNKS_PER_USER) {
+                    userStore.remove(0);
                 }
             }
         }
@@ -163,8 +174,8 @@ public class FileIntelligenceService {
     }
 
     public String searchContext(Long userId, String query) {
-        List<DocumentChunk> userStore = userDocumentStores.getOrDefault(userId, new CopyOnWriteArrayList<>());
-        if (userStore.isEmpty()) {
+        List<DocumentChunk> userStore = userDocumentStores.get(userId);
+        if (userStore == null || userStore.isEmpty()) {
             return "";
         }
 

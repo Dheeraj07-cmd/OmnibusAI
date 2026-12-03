@@ -40,7 +40,12 @@ public class RateLimitService {
     }
 
     public ConsumptionProbe tryConsumeAuthRequest(String clientIp) {
-        Bucket bucket = authBuckets.computeIfAbsent(clientIp, ip -> createBucket(authRequestsPerMinute, Duration.ofMinutes(1)));
+        Bucket bucket = authBuckets.computeIfAbsent(clientIp, ip ->
+                Bucket.builder()
+                        .addLimit(limit -> limit.capacity(authRequestsPerMinute)
+                                .refillIntervally(authRequestsPerMinute, Duration.ofMinutes(1)))
+                        .build()
+        );
         return bucket.tryConsumeAndReturnRemaining(1);
     }
 

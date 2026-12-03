@@ -4,6 +4,7 @@ import com.dheeraj.omnibusAIbackend.entity.FileRecord;
 import com.dheeraj.omnibusAIbackend.entity.User;
 import com.dheeraj.omnibusAIbackend.repository.FileRecordRepository;
 import com.dheeraj.omnibusAIbackend.service.AnalyticsService;
+import com.dheeraj.omnibusAIbackend.service.AsyncFileProcessingService;
 import com.dheeraj.omnibusAIbackend.service.CloudinaryService;
 import com.dheeraj.omnibusAIbackend.service.FileIntelligenceService;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,10 +22,13 @@ import reactor.core.publisher.Flux;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.RejectedExecutionException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,15 +38,18 @@ class FileControllerTest {
     @Mock private FileRecordRepository fileRecordRepository;
     @Mock private AnalyticsService analyticsService;
     @Mock private FileIntelligenceService fileIntelligenceService;
+    @Mock private AsyncFileProcessingService asyncFileProcessingService;
 
     @InjectMocks
     private FileController fileController;
 
     private User user;
+    private User otherUser;
 
     @BeforeEach
     void setUp() {
         user = User.builder().id(7L).email("dheeraj@omnibusai.com").build();
+        otherUser = User.builder().id(9L).email("other@omnibusai.com").build();
     }
 
     @Test
@@ -57,6 +64,34 @@ class FileControllerTest {
     }
 
     @Test
+    void getFileProcessingStatus_whenOwnedByUser_shouldReturnStatusPayload() {
+        FileRecord record = FileRecord.builder()
+                .id(10L).user(user).fileName("manual.pdf")
+                .processingStatus(FileRecord.ProcessingStatus.READY).build();
+        when(fileRecordRepository.findById(10L)).thenReturn(Optional.of(record));
+
+        ResponseEntity<Map<String,Object>> response = fileController.getFileProcessingStatus(user, 10L);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody())
+                .containsEntry("id", 10L)
+                .containsEntry("fileName", "manual.pdf")
+                .containsEntry("processingStatus", FileRecord.ProcessingStatus.READY);
+    }
+
+    @Test
+    void getFileProcessingStatus_whenOwnedByAnotherUser_shouldThrowForbidden() {
+        FileRecord record = FileRecord.builder().id(10L).user(user).fileName("private.pdf").build();
+        when(fileRecordRepository.findById(10L)).thenReturn(Optional.of(record));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                fileController.getFileProcessingStatus(otherUser, 10L)
+        );
+
+        assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void uploadFile_whenUnsupportedType_shouldThrowBadRequest() {
         MockMultipartFile exeFile = new MockMultipartFile(
                 "file", "malware.exe", "application/x-msdownload", "bad".getBytes()
@@ -67,11 +102,11 @@ class FileControllerTest {
         );
 
         assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        verifyNoInteractions(cloudinaryService, fileIntelligenceService, fileRecordRepository, analyticsService);
+        verifyNoInteractions(cloudinaryService, asyncFileProcessingService, fileRecordRepository);
     }
 
     @Test
-    void uploadFile_whenProcessingAndUploadSucceed_shouldSaveRecordAndLogAnalytics() throws Exception {
+    void uploadFile_whenUploadSucceeds_shouldSaveProcessingRecordDispatchAsyncAndReturn202() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "manual.pdf", "application/pdf", "sample-pdf-content".getBytes()
         );
@@ -82,6 +117,7 @@ class FileControllerTest {
                 .fileUrl("https://res.cloudinary.com/demo/manual.pdf")
                 .fileType("application/pdf")
                 .fileSize(file.getSize())
+                .processingStatus(FileRecord.ProcessingStatus.PROCESSING)
                 .build();
 
         when(cloudinaryService.uploadFile(file, "7")).thenReturn("https://res.cloudinary.com/demo/manual.pdf");
@@ -89,42 +125,44 @@ class FileControllerTest {
 
         ResponseEntity<?> response = fileController.uploadFile(user, file);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(response.getBody()).isEqualTo(saved);
-
-        verify(fileIntelligenceService).processAndStoreFile(7L, file);
 
         ArgumentCaptor<FileRecord> captor = ArgumentCaptor.forClass(FileRecord.class);
         verify(fileRecordRepository).save(captor.capture());
-        assertThat(captor.getValue().getFileName()).isEqualTo("manual.pdf");
-        assertThat(captor.getValue().getFileUrl()).isEqualTo("https://res.cloudinary.com/demo/manual.pdf");
+        assertThat(captor.getValue().getProcessingStatus()).isEqualTo(FileRecord.ProcessingStatus.PROCESSING);
 
-        verify(analyticsService).logActivity(user, "Uploaded & Vectorized: manual.pdf", "Files", "Success", 500);
+        verify(asyncFileProcessingService).processFileInBackground(
+                eq(10L), eq(user), eq(file.getBytes()), eq("manual.pdf")
+        );
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void uploadFile_whenVectorizationFails_shouldReturn500AndSkipDbSave() throws Exception {
+    void uploadFile_whenAsyncQueueIsFull_shouldMarkFailedAndReturn503() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
-                "file", "corrupt.pdf", "application/pdf", "bad-data".getBytes()
+                "file", "manual.pdf", "application/pdf", "data".getBytes()
         );
-        when(cloudinaryService.uploadFile(file, "7"))
-                .thenReturn("https://res.cloudinary.com/demo/corrupt.pdf");
-        doThrow(new RuntimeException("Tika parse failure"))
-                .when(fileIntelligenceService).processAndStoreFile(7L, file);
+        FileRecord saved = FileRecord.builder()
+                .id(10L).user(user).fileName("manual.pdf")
+                .processingStatus(FileRecord.ProcessingStatus.PROCESSING).build();
+
+        when(cloudinaryService.uploadFile(file, "7")).thenReturn("https://res.cloudinary.com/demo/manual.pdf");
+        when(fileRecordRepository.save(any(FileRecord.class))).thenReturn(saved);
+        doThrow(new RejectedExecutionException("Queue full"))
+                .when(asyncFileProcessingService).processFileInBackground(anyLong(), any(), any(), anyString());
 
         ResponseEntity<?> response = fileController.uploadFile(user, file);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(saved.getProcessingStatus()).isEqualTo(FileRecord.ProcessingStatus.FAILED);
         Map<String, String> body = (Map<String, String>) response.getBody();
-        assertThat(body).containsEntry("error", "File processing failed. Please try again later.");
-
-        verifyNoInteractions(fileRecordRepository, analyticsService);
+        assertThat(body.get("error")).contains("queue is busy");
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void uploadFile_whenCloudinaryUploadFails_shouldReturn500AndSkipDbSave() throws Exception {
+    void uploadFile_whenCloudinaryUploadFails_shouldReturn500AndSkipDbAndAsync() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "manual.pdf", "application/pdf", "data".getBytes()
         );
@@ -134,9 +172,9 @@ class FileControllerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         Map<String, String> body = (Map<String, String>) response.getBody();
-        assertThat(body).containsEntry("error", "File processing failed. Please try again later.");
+        assertThat(body).containsEntry("error", "File upload failed. Please try again later.");
 
-        verifyNoInteractions(fileIntelligenceService, fileRecordRepository, analyticsService);
+        verifyNoInteractions(asyncFileProcessingService, fileRecordRepository);
     }
 
     @Test

@@ -41,6 +41,7 @@ class UserControllerTest {
     @Mock private CloudinaryService cloudinaryService;
     @Mock private ChatFolderRepository chatFolderRepository;
     @Mock private FileIntelligenceService fileIntelligenceService;
+    @Mock private ChatMessageRepository chatMessageRepository;
 
     @InjectMocks
     private UserController userController;
@@ -220,9 +221,9 @@ class UserControllerTest {
         ResponseEntity<?> response = userController.deleteAccount(user);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(analyticsService).logActivity(user, "Deleted Account", "Account", "Success", 0);
-        verify(chatFolderRepository).deleteByUserId(7L);
+        verify(chatMessageRepository).deleteByUserId(7L);
         verify(conversationRepository).deleteByUserId(7L);
+        verify(chatFolderRepository).deleteByUserId(7L);
         verify(bookmarkRepository).deleteByUserId(7L);
         verify(documentRepository).deleteByUserId(7L);
         verify(fileRecordRepository).deleteByUserId(7L);
@@ -230,6 +231,7 @@ class UserControllerTest {
         verify(analyticsRepository).deleteByUserId(7L);
         verify(cloudinaryService).deleteUserData("7");
         verify(fileIntelligenceService).deleteUserDocuments(7L);
-        verify(userRepository).delete(user);
+        verify(userRepository).deleteById(7L);
+        verifyNoInteractions(analyticsService);
     }
 }

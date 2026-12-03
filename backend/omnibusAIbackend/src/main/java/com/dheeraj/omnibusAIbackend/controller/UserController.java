@@ -47,6 +47,7 @@ public class UserController {
     private final CloudinaryService cloudinaryService;
     private static final Set<String> ALLOWED_AVATAR_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private final FileIntelligenceService fileIntelligenceService;
+    private final ChatMessageRepository chatMessageRepository;
 
     private final GoogleAuthenticator gAuth = new GoogleAuthenticator();
 
@@ -172,8 +173,8 @@ public class UserController {
     @Transactional
     public ResponseEntity<?> deleteAccount(@AuthenticationPrincipal User user) {
         Long userId = user.getId();
-        analyticsService.logActivity(user, "Deleted Account", "Account", "Success", 0);
 
+        chatMessageRepository.deleteByUserId(userId);
         conversationRepository.deleteByUserId(userId);
         chatFolderRepository.deleteByUserId(userId);
         bookmarkRepository.deleteByUserId(userId);
@@ -181,9 +182,11 @@ public class UserController {
         fileRecordRepository.deleteByUserId(userId);
         promptRepository.deleteByUserId(userId);
         analyticsRepository.deleteByUserId(userId);
+
         cloudinaryService.deleteUserData(String.valueOf(userId));
         fileIntelligenceService.deleteUserDocuments(userId);
-        userRepository.delete(user);
+
+        userRepository.deleteById(userId);
         return ResponseEntity.ok(Map.of("message", "Account and all associated files deleted successfully"));
     }
 }

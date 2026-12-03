@@ -1,0 +1,54 @@
+services:
+  mysql-perf:
+    image: mysql:8.0
+    container_name: omnibus-mysql-perf
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: omnibus_perf
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - perf-network
+
+  backend-perf:
+    build:
+      context: ./backend/omnibusAIbackend
+      dockerfile: Dockerfile
+    container_name: omnibus-backend-perf
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql-perf:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      MYSQL_URI: jdbc:mysql://mysql-perf:3306/omnibus_perf?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      MYSQL_USERNAME: root
+      MYSQL_PASSWORD: root
+      JPA_SHOW_SQL: "false"
+      JWT_SECRET: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      JWT_EXPIRATION: 86400000
+      OPENAI_BASE_URI: http://localhost:9999/mock-openai
+      OPENAI_API_KEY: perf-test-key
+      OPENAI_MODEL: gpt-4o-mini
+      GEMINI_BASE_URI: http://localhost:9999/mock-gemini
+      GEMINI_API_KEY: perf-test-key
+      GEMINI_MODEL: models/text-embedding-004
+      CLOUDINARY_CLOUD_NAME: perf-cloud
+      CLOUDINARY_API_KEY: perf-key
+      CLOUDINARY_API_SECRET: perf-secret
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - perf-network
+
+networks:
+  perf-network:
+    driver: bridge

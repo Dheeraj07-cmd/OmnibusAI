@@ -43,9 +43,19 @@ public class User implements UserDetails {
     @Column(name = "two_factor_secret")
     private String twoFactorSecret;
 
-    @Column(name = "is_two_factor_enabled", nullable = false)
+    @Column(name = "is_two_factor_enabled", nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
     @Builder.Default
-    private boolean isTwoFactorEnabled = false;
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private Boolean isTwoFactorEnabled = false;
+
+    public boolean isTwoFactorEnabled() {
+        return Boolean.TRUE.equals(this.isTwoFactorEnabled);
+    }
+
+    public void setTwoFactorEnabled(boolean twoFactorEnabled) {
+        this.isTwoFactorEnabled = twoFactorEnabled;
+    }
 
     public enum Role { USER, ADMIN }
 

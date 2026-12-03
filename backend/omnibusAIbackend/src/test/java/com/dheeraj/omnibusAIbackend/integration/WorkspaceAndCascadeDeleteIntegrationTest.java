@@ -173,6 +173,13 @@ class WorkspaceAndCascadeDeleteIntegrationTest {
                 .andExpect(jsonPath("$.files").value(1))
                 .andExpect(jsonPath("$.bookmarks").value(1));
 
+        // Wait briefly for @Async analytics inserts to commit before asserting
+        long deadline = System.currentTimeMillis() + 3000;
+        while (analyticsRepository.findTop10ByUserIdOrderByCreatedAtDesc(userA.getId()).size() < 4
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+
         mockMvc.perform(get("/api/analytics")
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())

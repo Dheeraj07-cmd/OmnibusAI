@@ -29,6 +29,17 @@ public class FileRecord {
     private String fileType;
     private long fileSize; // in bytes
 
+    public enum ProcessingStatus {
+        PROCESSING, READY, FAILED
+    }
+
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private ProcessingStatus processingStatus = ProcessingStatus.READY;
+
+    @Column(length = 500)
+    private String processingError;
+
     @CreationTimestamp
     @Column(updatable = false)
     private LocalDateTime uploadedAt;
